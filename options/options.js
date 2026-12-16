@@ -63,7 +63,15 @@ document.getElementById("save").addEventListener("click", async () => {
 // clean refresh
 document.getElementById("refreshNow").addEventListener("click", () => {
     browser.runtime.sendMessage({ action: "refreshSignature" })
-        .then(() => showStatus("Signature now refreshed!"))
+        .then(response => {
+            if (response.success)
+            {
+                showStatus("Signature now refreshed!", "success");
+            } else
+            {
+                showStatus("Error: " + response.error, "error");
+            }
+        })
         .catch(err => {
             console.error("Error during instant refresh:", err);
             showStatus("Error during refresh", "error");
@@ -91,7 +99,10 @@ document.getElementById("testUrl").addEventListener("click", async () => {
         // Replace placeholders with dummy values
         const testUrl = rawUrl
             .replace("{{email}}", encodeURIComponent("test@example.com"))
-            .replace("{{accountName}}", "TestAccount")
+            .replace("{{name}}", encodeURIComponent("Test User"))
+            .replace("{{organization}}", encodeURIComponent("Test Organization"))
+            .replace("{{version}}", encodeURIComponent(browser.runtime.getManifest().version))
+            .replace("{{lang}}", encodeURIComponent(navigator.language))
             .replace("{{date}}", new Date().toISOString().slice(0, 10));
 
         debugLog("Test URL:", testUrl);

@@ -20,8 +20,6 @@
   "permissions": [
     "accountsRead",
     "accountsIdentities",
-    "compose",
-    "tabs",
     "storage",
     "alarms",
     "http://*/",
