@@ -1,42 +1,25 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 
 <head>
     <meta charset="utf-8">
-    <title>Dynamic Signature</title>
+    <title>DynSign</title>
+    <link rel="stylesheet" href="../styles/common.css">
     <link rel="stylesheet" href="popup.css">
-    <style>
-        .logo {
-            display: block;
-            margin: 0 auto 10px auto;
-            width: 48px;
-            height: 48px;
-        }
-    </style>
 </head>
 
 <body>
-    <div class="popup-container">
-        <div class="popup-header">
-            <img src="../icons/icon.png" alt="DynSign Logo" class="logo">
+    <header class="popup-header">
+        <img src="../icons/icon.png" alt="" class="logo">
+        <div>
             <h1>DynSign</h1>
+            <p class="last-update">Last update: <span id="lastUpdate">–</span></p>
         </div>
+    </header>
 
+    <button type="button" id="refresh" class="primary">Refresh Now</button>
 
-        <div class="last-update">
-            <p>
-                Last update:
-                <br />
-                <strong><span id="lastUpdate">–</span></strong>
-            </p>
-        </div>
-
-        <div class="button-group">
-            <button id="refresh">Refresh Now</button>
-        </div>
-
-        <div class="status" id="status"></div>
-    </div>
+    <div class="status" id="status" role="status"></div>
 
     <script src="popup.js"></script>
 </body>

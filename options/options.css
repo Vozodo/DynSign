@@ -1,292 +1,141 @@
-body {
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  line-height: 1.6;
-  color: #333;
-  max-width: 600px;
-  margin: 0 auto;
-  padding: 20px;
-  background-color: #f5f5f5;
-}
-
 .container {
-  background: white;
-  padding: 20px;
-  border-radius: 10px;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+  max-width: 640px;
+  margin: 0 auto;
+  padding: 32px 20px 80px;
 }
 
 .header {
-  text-align: center;
-  margin-bottom: 20px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 24px;
 }
 
-.header .logo {
-  width: 80px;
-  height: 80px;
-  margin-bottom: 10px;
-}
-
-.header img {
-  width: 28px;
-  height: 28px;
-  margin-right: 10px;
+.logo {
+  width: 48px;
+  height: 48px;
 }
 
 .header h1 {
-  font-size: 1.2em;
-  color: #4a4a4a;
-  margin: 0;
+  font-size: 22px;
+  line-height: 1.2;
 }
 
-.form-group {
-  margin-bottom: 15px;
+.header p,
+.hint {
+  color: var(--muted);
 }
 
-label {
-  display: block;
-  margin-bottom: 5px;
-  font-weight: bold;
+.hint {
+  font-size: 13px;
+}
+
+.card {
+  margin-bottom: 16px;
+  padding: 20px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+.card h2,
+.card h2 label {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.card > * + * {
+  margin-top: 10px;
+}
+
+.url-row {
+  display: flex;
+  gap: 8px;
+}
+
+.url-row input {
+  flex: 1;
+  min-width: 0;
+}
+
+.url-row button {
+  white-space: nowrap;
 }
 
 input[type="text"],
 select {
-  width: 100%;
-  padding: 8px;
-  border: 1px solid #ddd;
+  padding: 8px 10px;
+  font: inherit;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--control-border);
   border-radius: 6px;
-  box-sizing: border-box;
 }
 
 input[type="checkbox"] {
-  appearance: none;
-  -webkit-appearance: none;
-  -moz-appearance: none;
-  width: 18px;
-  height: 18px;
-  border: 1px solid #ddd;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+code {
+  padding: 1px 4px;
+  background: var(--hover);
   border-radius: 4px;
-  margin-right: 8px;
-  cursor: pointer;
-  vertical-align: middle;
-  position: relative;
 }
 
-input[type="checkbox"]:checked {
-  background-color: #0078d4;
-  border-color: #0078d4;
-}
-
-input[type="checkbox"]:checked::after {
-  content: "✓";
-  color: white;
-  font-size: 14px;
-  position: absolute;
-  top: -1px;
-  left: 3px;
-}
-
-.checkbox-label {
-  display: inline-flex;
+.email-list label,
+.checkbox-row {
+  display: flex;
   align-items: center;
-  font-weight: normal;
+  gap: 10px;
+  padding: 8px;
+  border-radius: 6px;
+  overflow-wrap: anywhere;
   cursor: pointer;
 }
 
-small {
-  display: block;
-  margin-top: 5px;
-  color: #666;
-  font-size: 0.85em;
+.email-list,
+.checkbox-row {
+  margin-inline: -8px;
+}
+
+.email-list label:hover,
+.checkbox-row:hover {
+  background: var(--hover);
+}
+
+.setting-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
 }
 
 .form-actions {
   display: flex;
-  gap: 10px;
-  margin-top: 20px;
+  gap: 8px;
 }
 
-button {
-  flex: 1;
-  background-color: #0078d4;
-  color: white;
-  border: none;
-  padding: 10px;
-  border-radius: 6px;
-  cursor: pointer;
-  font-weight: bold;
-  transition: background 0.2s ease;
-}
-
-button:hover {
-  background-color: #005a9e;
-}
-
-#refreshNow {
-  background-color: #2d7d2d;
-}
-
-#refreshNow:hover {
-  background-color: #1f5a1f;
-}
-
-#testUrl {
-  background-color: #6c757d;
-}
-
-#testUrl:hover {
-  background-color: #565e64;
-}
-
+/* Always visible, no matter which button was clicked */
 .status {
-  margin-top: 15px;
-  padding: 10px;
-  border-radius: 6px;
-  display: none;
-  font-size: 0.9em;
-  animation: fadeIn 0.3s ease;
-}
-
-.status.success {
-  background-color: #d4edda;
-  color: #155724;
-  display: block;
-}
-
-.status.error {
-  background-color: #f8d7da;
-  color: #721c24;
-  display: block;
-}
-
-.status.info {
-  background-color: #d1ecf1;
-  color: #0c5460;
-  display: block;
-}
-
-.email-list {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  margin-top: 0;
-  padding-left: 0;
-}
-
-.email-list label {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-weight: normal;
-  cursor: pointer;
-}
-
-.email-list input[type="checkbox"] {
-  width: 18px;
-  height: 18px;
-  border: 1px solid #ddd;
-  border-radius: 4px;
-  appearance: none;
-  -webkit-appearance: none;
-  -moz-appearance: none;
-  position: relative;
-}
-
-.email-list input[type="checkbox"]:checked {
-  background-color: #0078d4;
-  border-color: #0078d4;
-}
-
-.email-list input[type="checkbox"]:checked::after {
-  content: "✓";
-  color: white;
-  font-size: 14px;
-  position: absolute;
-  top: -1px;
-  left: 3px;
-}
-
-.info-icon {
-  display: inline-block;
-  margin-left: 6px;
-  width: 18px;
-  height: 18px;
-  line-height: 18px;
-  text-align: center;
-  border-radius: 50%;
-  background-color: #0073e6;
-  color: white;
-  font-size: 12px;
-  font-weight: bold;
-  cursor: pointer;
-  position: relative;
-}
-
-.tooltip {
-  visibility: hidden;
-  opacity: 0;
-  width: 220px;
-  background-color: #333;
-  color: #fff;
-  text-align: left;
-  padding: 6px 8px;
-  border-radius: 6px;
-  position: absolute;
-  z-index: 10;
-  bottom: 125%; /* over icon */
+  position: fixed;
+  bottom: 20px;
   left: 50%;
+  width: max-content;
+  max-width: min(600px, calc(100vw - 40px));
   transform: translateX(-50%);
-  transition: opacity 0.2s ease-in-out;
+  box-shadow: 0 4px 16px rgb(0 0 0 / 0.25);
 }
 
-.tooltip::after {
-  content: "";
-  position: absolute;
-  top: 100%; /* arrow down */
-  left: 50%;
-  margin-left: -5px;
-  border-width: 5px;
-  border-style: solid;
-  border-color: #333 transparent transparent transparent;
+.support {
+  margin-top: 28px;
+  font-size: 13px;
+  color: var(--muted);
 }
 
-.info-icon:hover .tooltip {
-  visibility: visible;
-  opacity: 1;
-}
-
-.support-box {
-  margin-top: 25px;
-  padding: 15px;
-  border-radius: 8px;
-  background: linear-gradient(135deg, #f8f9fa, #eef3f8);
-  border: 1px solid #e0e6ed;
-  text-align: center;
-  font-size: 0.9em;
-}
-
-.support-box h2 {
-  font-size: 1em;
-  margin: 0 0 8px 0;
-  color: #4a4a4a;
-}
-
-.support-box a {
-  color: #0078d4;
-  font-weight: bold;
-  text-decoration: none;
-}
-
-.support-box a:hover {
-  text-decoration: underline;
-}
-
-@keyframes fadeIn {
-  from {
-    opacity: 0;
-    transform: translateY(-4px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
+.support a {
+  color: var(--accent);
 }
