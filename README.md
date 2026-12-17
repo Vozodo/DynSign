@@ -39,6 +39,53 @@ It allows you to keep your email signature up to date without having to manually
 - Set the **signature URL** in the extension’s settings.
 - Define the **update interval** or use the **manual refresh** button.
 
+### Images in signatures
+
+DynSign inserts the HTML exactly as your server delivers it, so you decide how images are included:
+
+| | Linked (`https://…`) | Base64 (`data:image/png;base64,…`) |
+|---|---|---|
+| In the sent message | Stays a link, often blocked until the recipient loads images | Thunderbird turns it into a normal embedded image |
+| Message size | Unchanged | Grows with every image |
+| Can be changed later | Yes, even in old messages | No |
+
+Recommendations for logos:
+
+- **Format:** PNG with a transparent background. Use JPEG only for photos. Avoid GIF (jagged edges on transparent logos), and SVG and WebP (not supported by every mail client).
+- **Size:** twice the display size, for example 200 px for a logo shown at 100 px. Reduce the colors (PNG-8, 64 colors are usually enough) and aim for less than 20 KB.
+- **Dark mode:** dark text on a transparent background disappears. Use colors that work on both, or add a thin light outline.
+- **HTML:** always set `width`, `height` and `alt`:
+
+```html
+<img src="data:image/png;base64,…" width="100" height="100" alt="Example Ltd." style="display:block">
+```
+
+#### Making a logo as small as possible
+
+Pixel size and number of colors matter most. A transparent background makes practically no difference. The DynSign logo at 200 x 200 px, for example:
+
+| | PNG file | As Base64 |
+|---|---|---|
+| All colors | 43.6 KB | 58.1 KB |
+| 64 colors | 6.4 KB | 8.6 KB |
+
+On Linux (packages `imagemagick`, `pngquant` and `optipng`):
+
+```bash
+convert logo.png -trim -resize 200x logo-small.png               # cut the empty border, 200 px wide
+pngquant --force --output logo-small.png 64 logo-small.png       # reduce to 64 colors
+optipng -o7 -strip all logo-small.png                            # compress without loss, drop metadata
+base64 -w0 logo-small.png                                        # print the Base64 text
+```
+
+In the browser, [TinyPNG](https://tinypng.com) and [Squoosh](https://squoosh.app) do the same. Base64 always adds about a third to the file size. Less than 10 KB is small enough: going further mostly costs quality.
+
+If your logo is an SVG, do not put it into the signature. Use it as the source for the PNG instead (package `librsvg2-bin`), then continue with `pngquant`:
+
+```bash
+rsvg-convert -w 200 logo.svg -o logo-small.png
+```
+
 ## Central management
 
 An organization can publish the settings for all accounts on its mail domain. DynSign looks for them at
