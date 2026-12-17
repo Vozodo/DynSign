@@ -12,7 +12,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     document.getElementById("interval").value = settings.interval;
     document.getElementById("debug").checked = settings.debug;
 
-    await renderEmailList();
+    await renderState();
 });
 
 
@@ -46,10 +46,7 @@ document.getElementById("save").addEventListener("click", async () => {
     {
         await browser.storage.local.set({ url, interval, debug });
 
-        if (interval)
-        {
-            browser.alarms.create("refreshSignature", { periodInMinutes: parseInt(interval) });
-        }
+        await browser.runtime.sendMessage({ action: "settingsChanged" });
 
         showStatus("Settings saved!", "success");
     } catch (e)
@@ -64,13 +61,8 @@ document.getElementById("save").addEventListener("click", async () => {
 document.getElementById("refreshNow").addEventListener("click", () => {
     browser.runtime.sendMessage({ action: "refreshSignature" })
         .then(response => {
-            if (response.success)
-            {
-                showStatus("Signature now refreshed!", "success");
-            } else
-            {
-                showStatus("Error: " + response.error, "error");
-            }
+            showRefreshResult(response);
+            return renderState();
         })
         .catch(err => {
             console.error("Error during instant refresh:", err);
@@ -122,36 +114,97 @@ document.getElementById("testUrl").addEventListener("click", async () => {
     }
 });
 
-// Render accounts in options
-async function renderEmailList() {
+// Render organizations and accounts in options
+async function renderState() {
+    const { organizations, identities } = await browser.runtime.sendMessage({ action: "getState" });
+    renderOrganizations(organizations);
+    renderEmailList(identities);
+}
+
+const ORG_TEXTS = {
+    policy: { title: "Managed by", hint: "Set up by your administrator." },
+    approved: { title: "Managed by", button: "Stop using", approve: false },
+    pending: { title: "Signatures available from", button: "Use these settings", approve: true },
+    declined: { title: "Not used:", button: "Use these settings", approve: true },
+    error: { title: "Configuration problem at" }
+};
+
+function renderOrganizations(organizations) {
+    const list = document.getElementById("organizationList");
+    list.textContent = "";
+    document.getElementById("organizationCard").hidden = organizations.length === 0;
+
+    for (const org of organizations)
+    {
+        const texts = ORG_TEXTS[org.state];
+        const row = addElement(list, "div", "organization");
+        const info = addElement(row, "div");
+        addElement(info, "strong").textContent = `${ texts.title } ${ org.domain }`;
+
+        if (org.signatureHost)
+        {
+            addElement(info, "p", "hint").textContent = org.state === "pending"
+                ? `Signatures will be loaded from ${ org.signatureHost }. Name, email address and organization of`
+                + " your accounts on this domain can be sent there. Existing signatures will be overwritten."
+                : `Signatures from ${ org.signatureHost }. ${ texts.hint || "" }`;
+        }
+        if (org.error) addElement(info, "p", "hint error-text").textContent = `dynsign.json: ${ org.error }`;
+
+        const actions = addElement(row, "div", "organization-actions");
+        if (texts.button) addOrgButton(actions, org, texts.button, texts.approve);
+        if (org.state === "pending") addOrgButton(actions, org, "Ignore", false);
+    }
+}
+
+function addElement(parent, tag, className = "") {
+    const element = document.createElement(tag);
+    element.className = className;
+    parent.appendChild(element);
+    return element;
+}
+
+function addOrgButton(parent, org, text, approved) {
+    const button = addElement(parent, "button", approved ? "primary" : "");
+    button.type = "button";
+    button.textContent = text;
+    button.addEventListener("click", async () => {
+        button.disabled = true;
+        const response = await browser.runtime.sendMessage({
+            action: "setOrgApproval", domain: org.domain, signatureHost: org.signatureHost, approved
+        });
+        if (approved) showRefreshResult(response);
+        await renderState();
+    });
+}
+
+function renderEmailList(identities) {
     const emailListDiv = document.getElementById("emailList");
-    emailListDiv.innerHTML = ""; // clear first
+    emailListDiv.textContent = ""; // clear first
 
-    const accounts = await loadAccounts();
-    const stored = await browser.storage.local.get("emailSettings");
-    const emailSettings = stored.emailSettings || {};
-
-    accounts.forEach(acc => {
-        const isChecked = emailSettings[acc.email] !== false; // default true
-        const label = document.createElement("label");
-        const checkbox = document.createElement("input");
+    for (const identity of identities)
+    {
+        const label = addElement(emailListDiv, "label");
+        const checkbox = addElement(label, "input");
         checkbox.type = "checkbox";
-        checkbox.value = acc.email;
-        checkbox.checked = isChecked;
+        checkbox.value = identity.email;
+        checkbox.checked = identity.enabled;
+        checkbox.disabled = !identity.editable;
         checkbox.addEventListener("change", saveEmailSettings);
 
-        label.appendChild(checkbox);
-        label.appendChild(document.createTextNode(` ${ acc.name } <${ acc.email }>`));
-        emailListDiv.appendChild(label);
-
-    });
+        label.appendChild(document.createTextNode(` ${ identity.name } <${ identity.email }>`));
+        if (identity.managedBy)
+        {
+            addElement(label, "span", "tag").textContent =
+                identity.excluded ? `excluded by ${ identity.managedBy }` : identity.managedBy;
+        }
+    }
 }
 
 // Save email-specific settings
 async function saveEmailSettings() {
-    const checkboxes = document.querySelectorAll("#emailList input[type=checkbox]");
-    const emailSettings = {};
-    checkboxes.forEach(cb => {
+    const { emailSettings = {} } = await browser.storage.local.get("emailSettings");
+    // Locked accounts keep the user's own choice for when they are unlocked again
+    document.querySelectorAll("#emailList input[type=checkbox]:not(:disabled)").forEach(cb => {
         emailSettings[cb.value] = cb.checked;
     });
     await browser.storage.local.set({ emailSettings });
@@ -170,12 +223,15 @@ function isValidHttpUrl(value) {
     }
 }
 
-// Helper: load all Thunderbird accounts
-async function loadAccounts() {
-    const accounts = await browser.accounts.list();
-    return accounts.flatMap(acc => acc.identities.map(id => ({ name: id.name, email: id.email })));
+function showRefreshResult(response) {
+    if (response.success)
+    {
+        showStatus("Signature now refreshed!", "success");
+    } else
+    {
+        showStatus("Error: " + response.error, "error");
+    }
 }
-
 
 function showStatus(msg, type = "info") {
     const statusEl = document.getElementById("status");

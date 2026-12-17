@@ -40,6 +40,6 @@
     "default_title": "DynSign"
   },
   "background": {
-    "scripts": ["background.js"]
+    "scripts": ["organization.js", "background.js"]
   }
 }

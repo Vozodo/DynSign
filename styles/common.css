@@ -102,3 +102,8 @@ button.primary:hover {
   color: var(--error-text);
   background: var(--error-bg);
 }
+
+/* Author styles such as display: flex would otherwise win over the attribute */
+[hidden] {
+  display: none !important;
+}

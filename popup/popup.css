@@ -37,3 +37,16 @@ body {
 #lastUpdate {
   display: block;
 }
+
+.pending {
+  margin-bottom: 12px;
+  padding: 12px;
+  border: 1px solid var(--accent);
+  border-radius: 6px;
+  overflow-wrap: anywhere;
+}
+
+.pending button {
+  width: 100%;
+  margin-top: 8px;
+}
