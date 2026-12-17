@@ -2,6 +2,7 @@
 // Inserting it into messages is left entirely to Thunderbird.
 
 const DEFAULT_INTERVAL = 15;
+const REVIEW_HINT_DELAY_MS = 14 * 24 * 60 * 60 * 1000;
 
 function buildUrl(urlTemplate, identity) {
     const values = {
@@ -119,7 +120,11 @@ async function runRefresh(force) {
 // One refresh at a time, so that two of them never overwrite each other's results
 let refreshQueue = Promise.resolve();
 function refreshSignatures({ force = false } = {}) {
-    const run = refreshQueue.then(() => runRefresh(force));
+    const run = refreshQueue.then(async () => {
+        const result = await runRefresh(force);
+        await browser.storage.local.set({ lastRefreshOk: result.success });
+        return result;
+    });
     refreshQueue = run.catch(() => { });
     return run;
 }
@@ -146,6 +151,17 @@ async function updateAlarm(organizations) {
     }
 }
 
+// Ask for a review once, after two weeks, and only while everything works.
+// Never ask on managed installations, where the user did not choose DynSign.
+async function shouldShowReviewHint(organizations) {
+    const { installedAt, lastRefreshOk, reviewHintDone } =
+        await browser.storage.local.get(["installedAt", "lastRefreshOk", "reviewHintDone"]);
+
+    return !reviewHintDone && lastRefreshOk === true
+        && Date.now() - installedAt >= REVIEW_HINT_DELAY_MS
+        && !Object.values(organizations).some(org => org.state === "policy" || org.state === "pending");
+}
+
 // Current state for popup and options
 async function getState() {
     const identities = await getIdentities();
@@ -153,6 +169,7 @@ async function getState() {
     const settings = await browser.storage.local.get(["url", "emailSettings"]);
 
     return {
+        showReviewHint: await shouldShowReviewHint(organizations),
         organizations: Object.values(organizations),
         identities: identities.map(identity => ({
             name: identity.name,
@@ -196,6 +213,10 @@ browser.alarms.onAlarm.addListener((alarm) => {
 async function init() {
     // Cache of v1.2.1, no longer needed
     await browser.storage.local.remove("signatures");
+
+    const { installedAt } = await browser.storage.local.get("installedAt");
+    if (!installedAt) await browser.storage.local.set({ installedAt: Date.now() });
+
     await refreshSignatures();
 }
 

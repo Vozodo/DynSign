@@ -88,6 +88,9 @@ You can then package it into a `.xpi` file and load it into Thunderbird for test
 
 ## Contributing
 
+Enjoying DynSign? A [review on Thunderbird Add-ons](https://addons.thunderbird.net/thunderbird/addon/dynsign/) helps others find it.
+Something is not working? Please [open an issue](https://github.com/vozodo/DynSign/issues).
+
 Contributions, issues, and feature requests are welcome!
 Feel free to open an issue or submit a pull request.
 

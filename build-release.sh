@@ -19,6 +19,7 @@ mkdir -p "$temp_dir"
 rsync -av --progress \
   --exclude='.git/' \
   --exclude='docs/' \
+  --exclude='/dev/' \
   --exclude-from='.gitignore' \
   --exclude='build-release.sh' \
   --exclude='.gitignore' \

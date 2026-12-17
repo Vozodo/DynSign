@@ -50,3 +50,25 @@ body {
   width: 100%;
   margin-top: 8px;
 }
+
+.review-hint {
+  margin-top: 16px;
+  padding-top: 14px;
+  font-size: 13px;
+  border-top: 1px solid var(--border);
+}
+
+.review-hint p {
+  color: var(--muted);
+}
+
+.review-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.review-actions button {
+  flex: 1;
+  padding: 6px 8px;
+}

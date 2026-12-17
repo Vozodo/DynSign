@@ -53,7 +53,8 @@ p {
   margin: 0;
 }
 
-button {
+button,
+.button {
   padding: 8px 16px;
   font: inherit;
   font-weight: 600;
@@ -61,10 +62,13 @@ button {
   background: transparent;
   border: 1px solid var(--control-border);
   border-radius: 6px;
+  text-decoration: none;
+  white-space: nowrap;
   cursor: pointer;
 }
 
-button:hover {
+button:hover,
+.button:hover {
   background: var(--hover);
 }
 

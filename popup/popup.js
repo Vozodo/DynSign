@@ -7,19 +7,33 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
 });
 
-// Point out organizations that are waiting for approval
-async function renderPending() {
-    const { organizations } = await browser.runtime.sendMessage({ action: "getState" });
+const REVIEW_URL = "https://addons.thunderbird.net/thunderbird/addon/dynsign/";
+
+// Point out organizations that are waiting for approval, or ask for a review
+async function renderHints() {
+    const { organizations, showReviewHint } = await browser.runtime.sendMessage({ action: "getState" });
     const domains = organizations.filter(org => org.state === "pending").map(org => org.domain);
     document.getElementById("pending").hidden = domains.length === 0;
     document.getElementById("pendingText").textContent = `Signatures available from ${ domains.join(", ") }`;
+    document.getElementById("reviewHint").hidden = !showReviewHint;
 }
 
-document.addEventListener("DOMContentLoaded", renderPending);
+document.addEventListener("DOMContentLoaded", renderHints);
 
 document.getElementById("review").addEventListener("click", async () => {
     await browser.runtime.openOptionsPage();
     window.close();
+});
+
+document.getElementById("leaveReview").addEventListener("click", async () => {
+    await browser.storage.local.set({ reviewHintDone: true });
+    await browser.windows.openDefaultBrowser(REVIEW_URL);
+    window.close();
+});
+
+document.getElementById("dismissReview").addEventListener("click", async () => {
+    await browser.storage.local.set({ reviewHintDone: true });
+    document.getElementById("reviewHint").hidden = true;
 });
 
 document.getElementById("refresh").addEventListener("click", async () => {
@@ -38,7 +52,7 @@ document.getElementById("refresh").addEventListener("click", async () => {
         {
             showStatus("Error: " + response.error, 'error');
         }
-        await renderPending();
+        await renderHints();
     } catch (error)
     {
         showStatus("Error: " + error.message, 'error');

@@ -131,12 +131,14 @@ code {
 }
 
 .support {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
   margin-top: 28px;
-  font-size: 13px;
-  color: var(--muted);
 }
 
-.support a {
+.support .hint a {
   color: var(--accent);
 }
 
@@ -172,4 +174,9 @@ code {
 
 .error-text {
   color: var(--error-text);
+}
+
+.support > .button {
+  flex: none;
+  margin-top: 0;
 }
