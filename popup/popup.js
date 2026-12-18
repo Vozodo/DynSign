@@ -36,7 +36,11 @@ document.getElementById("dismissReview").addEventListener("click", async () => {
     document.getElementById("reviewHint").hidden = true;
 });
 
-document.getElementById("refresh").addEventListener("click", async () => {
+document.getElementById("refresh").addEventListener("click", async event => {
+    const button = event.currentTarget;
+    const text = button.textContent;
+    button.disabled = true;
+    button.textContent = "Refreshing…";
     try
     {
         const response = await browser.runtime.sendMessage({ action: "refreshSignature" });
@@ -56,6 +60,10 @@ document.getElementById("refresh").addEventListener("click", async () => {
     } catch (error)
     {
         showStatus("Error: " + error.message, 'error');
+    } finally
+    {
+        button.disabled = false;
+        button.textContent = text;
     }
 });
 
@@ -77,7 +85,9 @@ function formatDate(isoString) {
     return d.toLocaleString();
 }
 
-// Helper function for status
+// Only the newest message counts: an older timer must not hide it.
+// Errors stay a little longer, so they can be read.
+let statusTimer;
 function showStatus(msg, type = "info") {
     const statusEl = document.getElementById("status");
     statusEl.textContent = msg;
@@ -86,9 +96,9 @@ function showStatus(msg, type = "info") {
     statusEl.classList.add(type);
     statusEl.style.display = "block";
 
-    // hide again after 3 seconds
-    setTimeout(() => {
+    clearTimeout(statusTimer);
+    statusTimer = setTimeout(() => {
         statusEl.style.display = "none";
         statusEl.textContent = "";
-    }, 3000);
+    }, type === "error" ? 6000 : 3000);
 }

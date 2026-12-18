@@ -28,7 +28,9 @@
 
         <form id="settingsForm">
             <section class="card">
-                <h2><label for="url">Signature URL</label></h2>
+                <h2><label for="url">Default signature URL</label></h2>
+                <p class="hint">Used for every account without its own URL. Accounts managed by an
+                    organization always use its URL.</p>
                 <div class="url-row">
                     <input type="text" id="url" spellcheck="false"
                         placeholder="https://vozodo.it/mailsign.php?e={{email}}&n={{name}}&o={{organization}}">
@@ -43,7 +45,7 @@
             <section class="card">
                 <h2>Accounts</h2>
                 <p class="hint">The existing signature of every selected account will be overwritten.
-                    Changes here are saved immediately.</p>
+                    Changes here are saved immediately. Use the pencil to give an account its own URL.</p>
                 <div id="emailList" class="email-list">
                     <!-- Dynamically filled by options.js -->
                 </div>

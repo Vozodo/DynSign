@@ -86,7 +86,7 @@ code {
   border-radius: 4px;
 }
 
-.email-list label,
+.account-main,
 .checkbox-row {
   display: flex;
   align-items: center;
@@ -102,7 +102,7 @@ code {
   margin-inline: -8px;
 }
 
-.email-list label:hover,
+.account-main:hover,
 .checkbox-row:hover {
   background: var(--hover);
 }
@@ -119,15 +119,18 @@ code {
   gap: 8px;
 }
 
-/* Always visible, no matter which button was clicked */
+/* Moved below the button that was clicked, see showStatus() */
 .status {
-  position: fixed;
-  bottom: 20px;
-  left: 50%;
-  width: max-content;
-  max-width: min(600px, calc(100vw - 40px));
-  transform: translateX(-50%);
-  box-shadow: 0 4px 16px rgb(0 0 0 / 0.25);
+  margin-top: 12px;
+}
+
+.account-editor .status {
+  flex-basis: 100%;
+  margin-top: 0;
+}
+
+.email-list > .status {
+  margin: 0 8px 8px 34px;
 }
 
 .support {
@@ -163,15 +166,6 @@ code {
   gap: 8px;
 }
 
-.tag {
-  margin-left: auto;
-  padding: 1px 8px;
-  font-size: 12px;
-  color: var(--muted);
-  border: 1px solid var(--border);
-  border-radius: 10px;
-}
-
 .error-text {
   color: var(--error-text);
 }
@@ -179,4 +173,78 @@ code {
 .support > .button {
   flex: none;
   margin-top: 0;
+}
+
+.account {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.account-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.account-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.account-source {
+  overflow: hidden;
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.account-editor {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 8px 26px;
+}
+
+.account-editor input {
+  flex: 1 1 100%;
+}
+
+.account-editor-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.icon {
+  display: inline-block;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  background: currentColor;
+  mask: center / contain no-repeat;
+}
+
+.icon-pencil {
+  mask-image: url("../icons/ui/pencil.svg");
+}
+
+.icon-lock {
+  margin: 0 10px;
+  color: var(--muted);
+  mask-image: url("../icons/ui/lock.svg");
+}
+
+.icon-button {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  color: var(--muted);
+  border-color: transparent;
+}
+
+.icon-button:hover {
+  color: var(--text);
 }

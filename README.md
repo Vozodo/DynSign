@@ -37,8 +37,13 @@ It allows you to keep your email signature up to date without having to manually
 
 ## Configuration
 
-- Set the **signature URL** in the extension’s settings.
+- Set the **default signature URL** in the extension’s settings. It is used for all accounts.
+- Need a different signature for one account? Click the **pencil** next to it and enter its own URL.
 - Define the **update interval** or use the **manual refresh** button.
+
+Accounts managed by an organization show a **lock** and always use the organization’s URL.
+
+Your signature server should answer with `text/html` (or `text/plain`) within 20 seconds. If it is down, slow, or sends an empty answer or an image, DynSign keeps the current signature and shows the error in the settings.
 
 ### Images in signatures
 

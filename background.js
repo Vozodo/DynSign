@@ -2,6 +2,9 @@
 // Inserting it into messages is left entirely to Thunderbird.
 
 const DEFAULT_INTERVAL = 15;
+// Prefilled on purpose: without any setup, users still get a simple signature
+const DEFAULT_URL = "https://vozodo.it/mailsign.php?e={{email}}&n={{name}}&o={{organization}}";
+const SIGNATURE_TIMEOUT_MS = 20 * 1000;
 const NAME_HEADER = "X-DynSign-Name";
 const REVIEW_HINT_DELAY_MS = 14 * 24 * 60 * 60 * 1000;
 
@@ -44,19 +47,27 @@ async function getIdentities() {
 
 // Decides which settings apply to an identity: those of an approved organization,
 // otherwise the ones entered by the user.
-function resolveSettings(identity, organizations, { url, emailSettings = {} }) {
+// Order: approved organization, then the account's own URL, then the default URL
+function resolveSettings(identity, organizations, { url, emailSettings = {}, identityUrls = {} }) {
     const isSelected = emailSettings[identity.email] !== false;
     const organization = organizations[getMailDomain(identity.email)];
 
     if (organization?.state !== "policy" && organization?.state !== "approved")
     {
-        return { url, enabled: isSelected, editable: true };
+        const ownUrl = identityUrls[identity.email];
+        return {
+            url: ownUrl || url,
+            source: ownUrl ? "account" : "default",
+            enabled: isSelected,
+            editable: true
+        };
     }
 
     const { signatureUrl, exclude, composeHtml, locked } = organization.config;
     const excluded = exclude.includes(identity.email.toLowerCase());
     return {
         url: signatureUrl,
+        source: "organization",
         composeHtml,
         managedBy: organization.domain,
         excluded,
@@ -70,12 +81,10 @@ async function updateSignature(identity, target, state) {
     const url = buildUrl(target.url, identity);
     debugLog("Loading signature from URL:", url);
 
-    const response = await fetch(url);
+    const response = await fetchSignature(url);
     debugLog("HTTP status:", response.status);
 
-    if (!response.ok) throw new Error(`HTTP error! status: ${ response.status }`);
-
-    const details = { signature: await response.text(), signatureIsPlainText: false };
+    const details = { signature: await readSignature(response), signatureIsPlainText: false };
     if (target.composeHtml !== undefined) details.composeHtml = target.composeHtml;
 
     // Only organizations may change the sender name. The server sends the complete name.
@@ -98,6 +107,32 @@ async function updateSignature(identity, target, state) {
     return nameState;
 }
 
+// fetch() with a timeout and errors a user can understand
+async function fetchSignature(url) {
+    let response;
+    try
+    {
+        response = await fetch(url, { signal: AbortSignal.timeout(SIGNATURE_TIMEOUT_MS) });
+    } catch (err)
+    {
+        throw new Error(err.name === "TimeoutError"
+            ? `No answer within ${ SIGNATURE_TIMEOUT_MS / 1000 } seconds`
+            : "Server not reachable");
+    }
+    if (!response.ok) throw new Error(`Server answered with HTTP ${ response.status }`);
+    return response;
+}
+
+// The signature text. A broken answer must never replace a working signature.
+async function readSignature(response) {
+    const type = (response.headers.get("Content-Type") || "").split(";")[0].trim().toLowerCase();
+    if (type && !type.startsWith("text/")) throw new Error(`Not a signature, the server sent ${ type }`);
+
+    const signature = await response.text();
+    if (!signature.trim()) throw new Error("The server sent an empty signature");
+    return signature;
+}
+
 // Gives back the name an identity had before the organization set one,
 // unless the user changed it in the meantime
 async function restoreName(identity, state) {
@@ -117,7 +152,7 @@ async function runRefresh(force) {
     await updateBadge(organizations);
     await updateAlarm(organizations);
 
-    const settings = await browser.storage.local.get(["url", "emailSettings", "nameState"]);
+    const settings = await browser.storage.local.get(["url", "emailSettings", "identityUrls", "nameState"]);
     const nameStates = settings.nameState || {};
     const targets = identities
         .map(identity => ({ identity, target: resolveSettings(identity, organizations, settings) }))
@@ -139,7 +174,7 @@ async function runRefresh(force) {
         {
             // Keep the existing signature and name, and continue with the next identity
             console.error("Error updating signature:", err, "Identity:", identity.id);
-            errors.push(`${ identity.email }: ${ err.message }`);
+            errors.push({ email: identity.email, message: err.message });
             handled.add(identity.id);
         }
     }
@@ -165,7 +200,8 @@ async function runRefresh(force) {
         const pending = Object.values(organizations).filter(org => org.state === "pending");
         const error = pending.length
             ? `Waiting for your approval: ${ pending.map(org => org.domain).join(", ") }`
-            : settings.url ? "No account selected" : "No URL configured";
+            : identities.some(identity => resolveSettings(identity, organizations, settings).url)
+                ? "No account selected" : "No URL configured";
         console.warn(error);
         return { success: false, error };
     }
@@ -176,8 +212,21 @@ async function runRefresh(force) {
     }
 
     return errors.length
-        ? { success: false, error: errors.join("; ") }
+        ? { success: false, error: summarizeErrors(errors) }
         : { success: true };
+}
+
+// The same problem on many accounts is shown once
+function summarizeErrors(errors) {
+    const byMessage = new Map();
+    for (const { email, message } of errors)
+    {
+        byMessage.set(message, [...(byMessage.get(message) || []), email]);
+    }
+    return [...byMessage].map(([message, emails]) => emails.length > 3
+        ? `${ message } (${ emails.length } accounts)`
+        : `${ message } (${ emails.join(", ") })`
+    ).join("; ");
 }
 
 // One refresh at a time, so that two of them never overwrite each other's results
@@ -200,11 +249,11 @@ async function updateBadge(organizations) {
 
 // There is one alarm for everything: the shortest interval in use wins
 async function updateAlarm(organizations) {
-    const { url, interval } = await browser.storage.local.get(["url", "interval"]);
+    const { url, interval, identityUrls = {} } = await browser.storage.local.get(["url", "interval", "identityUrls"]);
     const intervals = Object.values(organizations)
         .filter(org => org.state === "policy" || org.state === "approved")
         .map(org => org.config.interval || DEFAULT_INTERVAL);
-    if (url || !intervals.length) intervals.push(parseInt(interval) || DEFAULT_INTERVAL);
+    if (url || Object.keys(identityUrls).length || !intervals.length) intervals.push(parseInt(interval) || DEFAULT_INTERVAL);
 
     const periodInMinutes = Math.min(...intervals);
     const alarm = await browser.alarms.get("refreshSignature");
@@ -229,7 +278,7 @@ async function shouldShowReviewHint(organizations) {
 async function getState() {
     const identities = await getIdentities();
     const organizations = await getOrganizations(identities);
-    const settings = await browser.storage.local.get(["url", "emailSettings"]);
+    const settings = await browser.storage.local.get(["url", "emailSettings", "identityUrls"]);
 
     return {
         showReviewHint: await shouldShowReviewHint(organizations),
@@ -271,6 +320,16 @@ browser.alarms.onAlarm.addListener((alarm) => {
     {
         refreshSignatures().catch(err => console.error("Error during automatic refresh:", err));
     }
+});
+
+// Only on a new installation: after an update, a missing URL means the user never saved one,
+// and the signatures they entered themselves must stay.
+browser.runtime.onInstalled.addListener(async ({ reason }) => {
+    if (reason !== "install") return;
+    const { url } = await browser.storage.local.get("url");
+    if (url !== undefined) return;
+    await browser.storage.local.set({ url: DEFAULT_URL });
+    await refreshSignatures();
 });
 
 async function init() {

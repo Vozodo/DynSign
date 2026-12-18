@@ -36,19 +36,11 @@ document.addEventListener("DOMContentLoaded", async () => {
 });
 
 // save
-document.getElementById("save").addEventListener("click", async () => {
-    const url = document.getElementById("url").value.trim();
-    const interval = document.getElementById("interval").value;
-    const debug = document.getElementById("debug").checked;
-
-
+document.getElementById("save").addEventListener("click", async event => {
     try
     {
-        await browser.storage.local.set({ url, interval, debug });
-
-        await browser.runtime.sendMessage({ action: "settingsChanged" });
-
-        showStatus("Settings saved!", "success");
+        const saved = await whileBusy(event.currentTarget, "Saving…", saveSettings);
+        if (saved) showStatus("Settings saved!", "success");
     } catch (e)
     {
         console.error("Error while saving:", e);
@@ -56,63 +48,101 @@ document.getElementById("save").addEventListener("click", async () => {
     }
 });
 
+// Returns false if the settings cannot be saved
+async function saveSettings() {
+    const url = document.getElementById("url").value.trim();
+    const interval = document.getElementById("interval").value;
+    const debug = document.getElementById("debug").checked;
 
-// clean refresh
-document.getElementById("refreshNow").addEventListener("click", () => {
-    browser.runtime.sendMessage({ action: "refreshSignature" })
-        .then(response => {
-            showRefreshResult(response);
-            return renderState();
-        })
-        .catch(err => {
-            console.error("Error during instant refresh:", err);
-            showStatus("Error during refresh", "error");
-        });
+    if (url && !isValidHttpUrl(url))
+    {
+        showStatus("Invalid URL. Please specify with http:// or https://", "error", document.querySelector(".url-row"));
+        return false;
+    }
+
+    document.getElementById("url").value = url;
+    await browser.storage.local.set({ url, interval, debug });
+    await browser.runtime.sendMessage({ action: "settingsChanged" });
+    return true;
+}
+
+// Saves first, so that what the user sees is what gets loaded
+document.getElementById("refreshNow").addEventListener("click", async event => {
+    try
+    {
+        const response = await whileBusy(event.currentTarget, "Updating…", async () =>
+            await saveSettings() && browser.runtime.sendMessage({ action: "refreshSignature" }));
+        if (!response) return;
+        showRefreshResult(response);
+        await renderState();
+    } catch (err)
+    {
+        console.error("Error during instant refresh:", err);
+        showStatus("Error during refresh", "error");
+    }
 });
 
 // Test Button
-document.getElementById("testUrl").addEventListener("click", async () => {
-    const rawUrl = document.getElementById("url").value.trim();
+document.getElementById("testUrl").addEventListener("click", event => {
+    const button = event.currentTarget;
+    whileBusy(button, "Testing…", () =>
+        testSignatureUrl(document.getElementById("url").value.trim(), document.querySelector(".url-row")));
+});
+
+// Shows the result below anchor, the element next to the clicked button
+async function testSignatureUrl(rawUrl, anchor) {
     if (!rawUrl)
     {
-        showStatus("Please enter a URL first", "error");
+        showStatus("Please enter a URL first", "error", anchor);
         return;
     }
 
     // check if valid http/https
     if (!isValidHttpUrl(rawUrl))
     {
-        showStatus("Invalid URL. Please specify with http:// or https://", "error");
+        showStatus("Invalid URL. Please specify with http:// or https://", "error", anchor);
         return;
     }
 
     try
     {
-        // Replace placeholders with dummy values
-        const testUrl = rawUrl
-            .replace("{{email}}", encodeURIComponent("test@example.com"))
-            .replace("{{name}}", encodeURIComponent("Test User"))
-            .replace("{{organization}}", encodeURIComponent("Test Organization"))
-            .replace("{{version}}", encodeURIComponent(browser.runtime.getManifest().version))
-            .replace("{{lang}}", encodeURIComponent(navigator.language))
-            .replace("{{date}}", new Date().toISOString().slice(0, 10));
+        // Replace every placeholder with dummy values, the same way background.js does
+        const values = {
+            email: "test@example.com",
+            name: "Test User",
+            organization: "Test Organization",
+            version: browser.runtime.getManifest().version,
+            date: Date.now(),
+            lang: navigator.language
+        };
+        const testUrl = rawUrl.replace(/{{(\w+)}}/g, (placeholder, key) =>
+            key in values ? encodeURIComponent(values[key]) : placeholder
+        );
 
         debugLog("Test URL:", testUrl);
-        const response = await fetch(testUrl, { method: "GET" });
+        const response = await fetch(testUrl, { signal: AbortSignal.timeout(20 * 1000) });
+        const type = (response.headers.get("Content-Type") || "").split(";")[0].trim().toLowerCase();
 
-        if (response.ok)
+        if (!response.ok)
         {
-            showStatus(`Test successful (HTTP ${ response.status })`, "success");
+            showStatus(`Test failed: the server answered with HTTP ${ response.status }`, "error", anchor);
+        } else if (type && !type.startsWith("text/"))
+        {
+            showStatus(`Test failed: not a signature, the server sent ${ type }`, "error", anchor);
+        } else if (!(await response.text()).trim())
+        {
+            showStatus("Test failed: the server sent an empty signature", "error", anchor);
         } else
         {
-            showStatus(`Test failed (HTTP ${ response.status })`, "error");
+            showStatus("Test successful, the server sent a signature", "success", anchor);
         }
     } catch (err)
     {
         console.error("Error during test:", err);
-        showStatus("Error retrieving URL", "error");
+        showStatus(err.name === "TimeoutError" ? "Test failed: no answer within 20 seconds"
+            : "Test failed: server not reachable", "error", anchor);
     }
-});
+}
 
 // Render organizations and accounts in options
 async function renderState() {
@@ -173,8 +203,8 @@ function addOrgButton(parent, org, text, approved) {
         const response = await browser.runtime.sendMessage({
             action: "setOrgApproval", domain: org.domain, signatureHost: org.signatureHost, approved
         });
-        if (approved) showRefreshResult(response);
         await renderState();
+        if (approved) showRefreshResult(response, document.getElementById("organizationList"));
     });
 }
 
@@ -184,7 +214,9 @@ function renderEmailList(identities) {
 
     for (const identity of identities)
     {
-        const label = addElement(emailListDiv, "label");
+        const row = addElement(emailListDiv, "div", "account");
+        row.dataset.email = identity.email;
+        const label = addElement(row, "label", "account-main");
         const checkbox = addElement(label, "input");
         checkbox.type = "checkbox";
         checkbox.value = identity.email;
@@ -192,20 +224,100 @@ function renderEmailList(identities) {
         checkbox.disabled = !identity.editable;
         checkbox.addEventListener("change", saveEmailSettings);
 
-        label.appendChild(document.createTextNode(` ${ identity.name } <${ identity.email }>`));
+        const text = addElement(label, "span", "account-text");
+        addElement(text, "span").textContent = `${ identity.name } <${ identity.email }>`;
+        const source = addElement(text, "span", "account-source");
+        source.textContent = source.title = describeSource(identity);
+
         if (identity.managedBy)
         {
-            addElement(label, "span", "tag").textContent =
-                identity.excluded ? `excluded by ${ identity.managedBy }` : identity.managedBy;
+            const lock = addElement(row, "span", "icon icon-lock");
+            lock.title = `Managed by ${ identity.managedBy }`;
+            continue;
         }
+
+        const edit = addElement(row, "button", "icon-button");
+        edit.type = "button";
+        edit.title = "Set a URL for this account";
+        edit.setAttribute("aria-label", `Set a URL for ${ identity.email }`);
+        addElement(edit, "span", "icon icon-pencil");
+        edit.addEventListener("click", () => openUrlEditor(row, identity));
     }
+}
+
+function describeSource(identity) {
+    if (identity.excluded) return `Excluded by ${ identity.managedBy }`;
+    if (identity.source === "organization") return `${ identity.managedBy }: ${ identity.url }`;
+    if (identity.source === "account") return identity.url;
+    return identity.url ? "Default URL" : "No URL set";
+}
+
+// Inline editor for the URL of one account
+function openUrlEditor(row, identity) {
+    document.querySelector(".account-editor")?.remove();
+
+    const editor = document.createElement("div");
+    editor.className = "account-editor";
+    row.after(editor);
+
+    const input = addElement(editor, "input");
+    input.type = "text";
+    input.spellcheck = false;
+    input.value = identity.source === "account" ? identity.url : "";
+    input.placeholder = "Own signature URL, empty for the default URL";
+    input.setAttribute("aria-label", `Signature URL for ${ identity.email }`);
+
+    const actions = addElement(editor, "div", "account-editor-actions");
+    const addButton = (label, className, onClick) => {
+        const button = addElement(actions, "button", className);
+        button.type = "button";
+        button.textContent = label;
+        button.addEventListener("click", () => onClick(button));
+        return button;
+    };
+
+    const save = addButton("Save", "primary", button =>
+        whileBusy(button, "Saving…", () => saveIdentityUrl(identity.email, input.value.trim(), actions)));
+    addButton("Test", "", button =>
+        whileBusy(button, "Testing…", () => testSignatureUrl(input.value.trim(), actions)));
+    if (identity.source === "account")
+    {
+        addButton("Use default", "", button =>
+            whileBusy(button, "Saving…", () => saveIdentityUrl(identity.email, "", actions)));
+    }
+    addButton("Cancel", "", () => editor.remove());
+
+    input.addEventListener("keydown", event => {
+        if (event.key === "Enter") save.click();
+        if (event.key === "Escape") editor.remove();
+    });
+    input.focus();
+}
+
+async function saveIdentityUrl(email, url, anchor) {
+    if (url && !isValidHttpUrl(url))
+    {
+        showStatus("Invalid URL. Please specify with http:// or https://", "error", anchor);
+        return;
+    }
+
+    const { identityUrls = {} } = await browser.storage.local.get("identityUrls");
+    if (url) identityUrls[email] = url;
+    else delete identityUrls[email];
+    await browser.storage.local.set({ identityUrls });
+
+    // Load the signature right away, so the result is visible
+    const response = await browser.runtime.sendMessage({ action: "refreshSignature" });
+    await renderState();
+    const row = [...document.querySelectorAll("#emailList .account")].find(element => element.dataset.email === email);
+    showRefreshResult(response, row);
 }
 
 // Save email-specific settings
 async function saveEmailSettings() {
     const { emailSettings = {} } = await browser.storage.local.get("emailSettings");
     // Locked accounts keep the user's own choice for when they are unlocked again
-    document.querySelectorAll("#emailList input[type=checkbox]:not(:disabled)").forEach(cb => {
+    document.querySelectorAll("#emailList .account-main input[type=checkbox]:not(:disabled)").forEach(cb => {
         emailSettings[cb.value] = cb.checked;
     });
     await browser.storage.local.set({ emailSettings });
@@ -224,30 +336,49 @@ function isValidHttpUrl(value) {
     }
 }
 
-function showRefreshResult(response) {
+function showRefreshResult(response, anchor) {
     if (response.success)
     {
-        showStatus("Signature now refreshed!", "success");
+        showStatus("Signature now refreshed!", "success", anchor);
     } else
     {
-        showStatus("Error: " + response.error, "error");
+        showStatus("Error: " + response.error, "error", anchor);
     }
 }
 
-function showStatus(msg, type = "info") {
-    const statusEl = document.getElementById("status");
+// Disables the button and shows what it is doing, until the task is done
+async function whileBusy(button, label, task) {
+    const text = button.textContent;
+    button.disabled = true;
+    button.textContent = label;
+    try
+    {
+        return await task();
+    } finally
+    {
+        button.disabled = false;
+        button.textContent = text;
+    }
+}
+
+// The message appears below anchor, next to the button that was clicked.
+// Kept in a variable, because re-rendering a list can take it out of the page.
+// Only the newest message counts: an older timer must not hide it.
+const statusEl = document.getElementById("status");
+let statusTimer;
+function showStatus(msg, type = "info", anchor = document.querySelector(".form-actions")) {
+    anchor.after(statusEl);
     statusEl.textContent = msg;
 
     statusEl.classList.remove("success", "error", "info");
-
     statusEl.classList.add(type);
-
     statusEl.style.display = "block";
 
-    setTimeout(() => {
+    clearTimeout(statusTimer);
+    statusTimer = setTimeout(() => {
         statusEl.style.display = "none";
         statusEl.textContent = "";
-    }, 3000);
+    }, type === "error" ? 8000 : 5000);
 }
 
 
