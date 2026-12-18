@@ -55,6 +55,12 @@ function getConfigUrls(domain) {
     ];
 }
 
+// Text that ends up in the sender name. Characters that could fake an address are not allowed.
+function checkNameText(value, maxLength) {
+    return typeof value === "string" && value.trim() !== "" && value.length <= maxLength
+        && !/[<>@"\\\u0000-\u001f\u007f]/.test(value);
+}
+
 // Returns only known, checked values. Throws with a readable message otherwise.
 function validateConfig(data) {
     if (data?.version !== 1) throw new Error("\"version\" must be 1");

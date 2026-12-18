@@ -2,6 +2,7 @@
 // Inserting it into messages is left entirely to Thunderbird.
 
 const DEFAULT_INTERVAL = 15;
+const NAME_HEADER = "X-DynSign-Name";
 const REVIEW_HINT_DELAY_MS = 14 * 24 * 60 * 60 * 1000;
 
 function buildUrl(urlTemplate, identity) {
@@ -17,6 +18,23 @@ function buildUrl(urlTemplate, identity) {
     return urlTemplate.replace(/{{(\w+)}}/g, (placeholder, key) =>
         key in values ? encodeURIComponent(values[key] ?? "") : placeholder
     );
+}
+
+// Name sent by the signature server, or undefined. Throws if it is not usable.
+function readNameHeader(response) {
+    const value = response.headers.get(NAME_HEADER);
+    if (value === null) return undefined;
+
+    let name;
+    try
+    {
+        name = decodeURIComponent(value).trim();
+    } catch
+    {
+        throw new Error(`${ NAME_HEADER } is not percent-encoded`);
+    }
+    if (!checkNameText(name, 128)) throw new Error(`${ NAME_HEADER } is not a valid name`);
+    return name;
 }
 
 async function getIdentities() {
@@ -47,8 +65,9 @@ function resolveSettings(identity, organizations, { url, emailSettings = {} }) {
     };
 }
 
-async function updateSignature(identity, { url: urlTemplate, composeHtml }) {
-    const url = buildUrl(urlTemplate, identity);
+// Returns the name state to keep for the identity, or null if DynSign does not manage its name
+async function updateSignature(identity, target, state) {
+    const url = buildUrl(target.url, identity);
     debugLog("Loading signature from URL:", url);
 
     const response = await fetch(url);
@@ -57,16 +76,36 @@ async function updateSignature(identity, { url: urlTemplate, composeHtml }) {
     if (!response.ok) throw new Error(`HTTP error! status: ${ response.status }`);
 
     const details = { signature: await response.text(), signatureIsPlainText: false };
-    if (composeHtml !== undefined) details.composeHtml = composeHtml;
+    if (target.composeHtml !== undefined) details.composeHtml = target.composeHtml;
+
+    // Only organizations may change the sender name. The server sends the complete name.
+    let nameState = null;
+    const headerName = target.managedBy ? readNameHeader(response) : undefined;
+    if (headerName)
+    {
+        details.name = headerName;
+        nameState = { original: state?.original ?? identity.name, applied: headerName };
+    }
 
     if (Object.keys(details).every(key => identity[key] === details[key]))
     {
         debugLog(`Signature for ${ identity.email } is already up to date`);
-        return;
+        return nameState;
     }
 
     await browser.identities.update(identity.id, details);
     debugLog(`Signature for ${ identity.email } updated (Identity: ${ identity.id })`);
+    return nameState;
+}
+
+// Gives back the name an identity had before the organization set one,
+// unless the user changed it in the meantime
+async function restoreName(identity, state) {
+    if (identity.name === state.applied && state.original !== identity.name)
+    {
+        await browser.identities.update(identity.id, { name: state.original });
+        debugLog(`Name of ${ identity.email } restored`);
+    }
 }
 
 // Refresh all enabled identities. Only reports success if every one of them worked.
@@ -78,10 +117,48 @@ async function runRefresh(force) {
     await updateBadge(organizations);
     await updateAlarm(organizations);
 
-    const settings = await browser.storage.local.get(["url", "emailSettings"]);
+    const settings = await browser.storage.local.get(["url", "emailSettings", "nameState"]);
+    const nameStates = settings.nameState || {};
     const targets = identities
         .map(identity => ({ identity, target: resolveSettings(identity, organizations, settings) }))
         .filter(({ target }) => target.enabled && target.url);
+
+    const errors = [];
+    const handled = new Set();
+    for (const { identity, target } of targets)
+    {
+        try
+        {
+            const state = await updateSignature(identity, target, nameStates[identity.id]);
+            if (state)
+            {
+                nameStates[identity.id] = state;
+                handled.add(identity.id);
+            }
+        } catch (err)
+        {
+            // Keep the existing signature and name, and continue with the next identity
+            console.error("Error updating signature:", err, "Identity:", identity.id);
+            errors.push(`${ identity.email }: ${ err.message }`);
+            handled.add(identity.id);
+        }
+    }
+
+    // Names DynSign no longer manages: excluded, deselected, no longer approved or no header anymore
+    for (const identity of identities)
+    {
+        const state = nameStates[identity.id];
+        if (!state || handled.has(identity.id)) continue;
+        try
+        {
+            await restoreName(identity, state);
+            delete nameStates[identity.id];
+        } catch (err)
+        {
+            console.error("Error restoring name:", err, "Identity:", identity.id);
+        }
+    }
+    await browser.storage.local.set({ nameState: nameStates });
 
     if (!targets.length)
     {
@@ -91,20 +168,6 @@ async function runRefresh(force) {
             : settings.url ? "No account selected" : "No URL configured";
         console.warn(error);
         return { success: false, error };
-    }
-
-    const errors = [];
-    for (const { identity, target } of targets)
-    {
-        try
-        {
-            await updateSignature(identity, target);
-        } catch (err)
-        {
-            // Keep the existing signature and continue with the next identity
-            console.error("Error updating signature:", err, "Identity:", identity.id);
-            errors.push(`${ identity.email }: ${ err.message }`);
-        }
     }
 
     if (errors.length < targets.length)

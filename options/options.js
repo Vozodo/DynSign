@@ -145,7 +145,8 @@ function renderOrganizations(organizations) {
         {
             addElement(info, "p", "hint").textContent = org.state === "pending"
                 ? `Signatures will be loaded from ${ org.signatureHost }. Name, email address and organization of`
-                + " your accounts on this domain can be sent there. Existing signatures will be overwritten."
+                + " your accounts on this domain can be sent there. Existing signatures will be overwritten,"
+                + " and the organization can change the sender names."
                 : `Signatures from ${ org.signatureHost }. ${ texts.hint || "" }`;
         }
         if (org.error) addElement(info, "p", "hint error-text").textContent = `dynsign.json: ${ org.error }`;

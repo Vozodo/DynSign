@@ -10,16 +10,17 @@ It allows you to keep your email signature up to date without having to manually
 - 🖱️ **Manual refresh**: Update the signature instantly via a toolbar button.
 - ⚡ **Seamless integration**: The signature is automatically appended to your composed emails.
 - 🏢 **Central management**: Organizations can publish the settings on their mail domain.
+- 👤 **Consistent sender names**: The signature server can set the sender name of each account.
 
 ## Screenshots
 
 ### Extension settings
 
-![Settings Screenshot](docs/screenshots/screen-options.png)
+<img src="docs/screenshots/screen-options.png" width="640" alt="DynSign settings with central management">
 
 ### Toolbar button
 
-![Toolbar Screenshot](docs/screenshots/screen-popup.png)
+<img src="docs/screenshots/screen-popup.png" width="280" alt="DynSign popup in dark mode">
 
 ## Use Cases
 
@@ -108,6 +109,23 @@ where `example.com` is the part after the `@`. See [dynsign.json](docs/examples/
 - If the server is unreachable, the last known settings stay active. To withdraw them, delete the file so that the server answers with 404.
 - The file is public. Do not put secrets into it.
 - Public mail providers such as Gmail or GMX are never queried.
+
+#### Sender names
+
+The signature server can also set the **sender name** of each account. This keeps names consistent, for example `Anna Smith | Example Ltd.`.
+
+- DynSign sends the **email address** to your signature URL.
+- Your server looks up the person and returns the complete name in the **`X-DynSign-Name`** header (percent-encoded).
+- Without the header, the name stays as it is.
+
+See [signature.php](docs/examples/signature.php) for a complete example.
+
+Good to know:
+
+- Only works for accounts managed through `dynsign.json`, never for a URL entered by the user.
+- Names must not contain `< > @ "` or `\` and are limited to 128 characters.
+- If an account is no longer managed, DynSign restores the previous name (unless the user changed it in the meantime).
+- Take the name from your own list, not from `{{name}}`. That placeholder contains the name currently set in Thunderbird.
 
 ### Without user interaction
 
