@@ -11,16 +11,29 @@
 <body>
     <header class="popup-header">
         <img src="../icons/icon.png" alt="" class="logo">
-        <div>
+        <div class="header-text">
             <h1>DynSign</h1>
-            <p class="last-update">Last update: <span id="lastUpdate">–</span></p>
+            <p class="last-update" id="lastUpdate">Not updated yet</p>
         </div>
+        <button type="button" id="settings" class="icon-button" title="Settings" aria-label="Settings">
+            <span class="icon icon-settings"></span>
+        </button>
     </header>
+
+    <div id="lastError" class="alert" role="alert" hidden>
+        <span class="icon icon-alert"></span>
+        <div>
+            <strong>Last update failed</strong>
+            <p id="lastErrorText"></p>
+        </div>
+    </div>
 
     <div id="pending" class="pending" hidden>
         <p id="pendingText"></p>
         <button type="button" id="review">Review</button>
     </div>
+
+    <ul id="accounts" class="accounts" aria-label="Accounts"></ul>
 
     <button type="button" id="refresh" class="primary">Refresh Now</button>
 

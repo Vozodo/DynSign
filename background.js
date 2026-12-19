@@ -5,6 +5,8 @@ const DEFAULT_INTERVAL = 15;
 // Prefilled on purpose: without any setup, users still get a simple signature
 const DEFAULT_URL = "https://vozodo.it/mailsign.php?e={{email}}&n={{name}}&o={{organization}}";
 const SIGNATURE_TIMEOUT_MS = 20 * 1000;
+// An alarm can fire a few seconds early, the account is still due then
+const DUE_TOLERANCE_MS = 30 * 1000;
 const NAME_HEADER = "X-DynSign-Name";
 const REVIEW_HINT_DELAY_MS = 14 * 24 * 60 * 60 * 1000;
 
@@ -48,7 +50,7 @@ async function getIdentities() {
 // Decides which settings apply to an identity: those of an approved organization,
 // otherwise the ones entered by the user.
 // Order: approved organization, then the account's own URL, then the default URL
-function resolveSettings(identity, organizations, { url, emailSettings = {}, identityUrls = {} }) {
+function resolveSettings(identity, organizations, { url, interval, emailSettings = {}, identityUrls = {} }) {
     const isSelected = emailSettings[identity.email] !== false;
     const organization = organizations[getMailDomain(identity.email)];
 
@@ -58,16 +60,18 @@ function resolveSettings(identity, organizations, { url, emailSettings = {}, ide
         return {
             url: ownUrl || url,
             source: ownUrl ? "account" : "default",
+            interval: parseInt(interval) || DEFAULT_INTERVAL,
             enabled: isSelected,
             editable: true
         };
     }
 
-    const { signatureUrl, exclude, composeHtml, locked } = organization.config;
+    const { signatureUrl, exclude, composeHtml, locked, interval: orgInterval } = organization.config;
     const excluded = exclude.includes(identity.email.toLowerCase());
     return {
         url: signatureUrl,
         source: "organization",
+        interval: orgInterval || DEFAULT_INTERVAL,
         composeHtml,
         managedBy: organization.domain,
         excluded,
@@ -143,28 +147,53 @@ async function restoreName(identity, state) {
     }
 }
 
-// Refresh all enabled identities. Only reports success if every one of them worked.
+// Refresh the enabled identities whose interval has passed, or all of them when forced.
+// Every account has its own interval: that of its organization, otherwise the user's.
 async function runRefresh(force) {
     const identities = await getIdentities();
-    await updateOrgConfigs(identities, force);
-
-    const organizations = await getOrganizations(identities);
-    await updateBadge(organizations);
-    await updateAlarm(organizations);
-
-    const settings = await browser.storage.local.get(["url", "emailSettings", "identityUrls", "nameState"]);
+    const settings = await browser.storage.local.get(
+        ["url", "interval", "emailSettings", "identityUrls", "nameState", "accountStatus"]);
     const nameStates = settings.nameState || {};
-    const targets = identities
+    const previous = settings.accountStatus || {};
+    const now = Date.now();
+    // Due: forced, never loaded, its URL changed (new approval, other settings) or its interval passed
+    const isDue = (identity, target) => {
+        const last = previous[identity.email];
+        return force || !last?.at || last.url !== target.url
+            || now - last.at >= target.interval * 60 * 1000 - DUE_TOLERANCE_MS;
+    };
+    const activeTargets = organizations => identities
         .map(identity => ({ identity, target: resolveSettings(identity, organizations, settings) }))
         .filter(({ target }) => target.enabled && target.url);
 
-    const errors = [];
+    // Configurations are only checked for domains with an account that is due
+    const dueDomains = new Set(activeTargets(await getOrganizations(identities))
+        .filter(({ identity, target }) => isDue(identity, target))
+        .map(({ identity }) => getMailDomain(identity.email)));
+    await updateOrgConfigs(identities, force, dueDomains);
+
+    const organizations = await getOrganizations(identities);
+    await updateBadge(organizations);
+    await updateAlarm(identities, organizations);
+
+    const targets = activeTargets(organizations);
+    const accountStatus = {};
     const handled = new Set();
+    let anySuccess = false;
     for (const { identity, target } of targets)
     {
+        if (!isDue(identity, target))
+        {
+            // Not its turn yet: keep the last result, and the name the organization set
+            accountStatus[identity.email] = previous[identity.email];
+            handled.add(identity.id);
+            continue;
+        }
         try
         {
             const state = await updateSignature(identity, target, nameStates[identity.id]);
+            accountStatus[identity.email] = { ok: true, at: now, url: target.url };
+            anySuccess = true;
             if (state)
             {
                 nameStates[identity.id] = state;
@@ -174,7 +203,7 @@ async function runRefresh(force) {
         {
             // Keep the existing signature and name, and continue with the next identity
             console.error("Error updating signature:", err, "Identity:", identity.id);
-            errors.push({ email: identity.email, message: err.message });
+            accountStatus[identity.email] = { ok: false, error: err.message, at: now, url: target.url };
             handled.add(identity.id);
         }
     }
@@ -193,7 +222,8 @@ async function runRefresh(force) {
             console.error("Error restoring name:", err, "Identity:", identity.id);
         }
     }
-    await browser.storage.local.set({ nameState: nameStates });
+    // Only the accounts of this run: a disabled account has no result anymore
+    await browser.storage.local.set({ nameState: nameStates, accountStatus });
 
     if (!targets.length)
     {
@@ -203,14 +233,18 @@ async function runRefresh(force) {
             : identities.some(identity => resolveSettings(identity, organizations, settings).url)
                 ? "No account selected" : "No URL configured";
         console.warn(error);
-        return { success: false, error };
+        return { success: false, error, waiting: pending.length > 0 };
     }
 
-    if (errors.length < targets.length)
+    if (anySuccess)
     {
-        await browser.storage.local.set({ lastUpdate: new Date().toISOString() });
+        await browser.storage.local.set({ lastUpdate: new Date(now).toISOString() });
     }
 
+    // The state of all accounts counts, also of those that were not due in this run
+    const errors = targets
+        .filter(({ identity }) => accountStatus[identity.email]?.ok === false)
+        .map(({ identity }) => ({ email: identity.email, message: accountStatus[identity.email].error }));
     return errors.length
         ? { success: false, error: summarizeErrors(errors) }
         : { success: true };
@@ -234,7 +268,11 @@ let refreshQueue = Promise.resolve();
 function refreshSignatures({ force = false } = {}) {
     const run = refreshQueue.then(async () => {
         const result = await runRefresh(force);
-        await browser.storage.local.set({ lastRefreshOk: result.success });
+        // Waiting for an approval is not an error, the popup shows it on its own
+        await browser.storage.local.set({
+            lastRefreshOk: result.success,
+            lastRefreshError: result.success || result.waiting ? null : result.error
+        });
         return result;
     });
     refreshQueue = run.catch(() => { });
@@ -247,20 +285,33 @@ async function updateBadge(organizations) {
     await browser.browserAction.setBadgeText({ text: isPending ? "!" : "" });
 }
 
-// There is one alarm for everything: the shortest interval in use wins
-async function updateAlarm(organizations) {
-    const { url, interval, identityUrls = {} } = await browser.storage.local.get(["url", "interval", "identityUrls"]);
-    const intervals = Object.values(organizations)
-        .filter(org => org.state === "policy" || org.state === "approved")
-        .map(org => org.config.interval || DEFAULT_INTERVAL);
-    if (url || Object.keys(identityUrls).length || !intervals.length) intervals.push(parseInt(interval) || DEFAULT_INTERVAL);
+// One alarm for all accounts. It fires often enough for every interval in use
+// (greatest common divisor), and each run only loads the accounts that are due.
+async function updateAlarm(identities, organizations) {
+    const settings = await browser.storage.local.get(["url", "interval", "emailSettings", "identityUrls"]);
+    const intervals = identities
+        .map(identity => resolveSettings(identity, organizations, settings))
+        .filter(target => target.enabled && target.url)
+        .map(target => target.interval);
+    if (!intervals.length) intervals.push(parseInt(settings.interval) || DEFAULT_INTERVAL);
 
-    const periodInMinutes = Math.min(...intervals);
+    const gcd = (a, b) => b ? gcd(b, a % b) : a;
+    const periodInMinutes = intervals.reduce(gcd);
     const alarm = await browser.alarms.get("refreshSignature");
     if (alarm?.periodInMinutes !== periodInMinutes)
     {
         browser.alarms.create("refreshSignature", { periodInMinutes });
     }
+}
+
+// When the alarm will load this account next
+function nextUpdateOf(status, target, alarm) {
+    if (!alarm || !target.enabled || !target.url) return undefined;
+    if (!status?.at || status.url !== target.url) return alarm.scheduledTime;
+    const period = alarm.periodInMinutes * 60 * 1000;
+    const due = status.at + target.interval * 60 * 1000 - DUE_TOLERANCE_MS;
+    const ticks = Math.max(0, Math.ceil((due - alarm.scheduledTime) / period));
+    return alarm.scheduledTime + ticks * period;
 }
 
 // Ask for a review once, after two weeks, and only while everything works.
@@ -278,16 +329,27 @@ async function shouldShowReviewHint(organizations) {
 async function getState() {
     const identities = await getIdentities();
     const organizations = await getOrganizations(identities);
-    const settings = await browser.storage.local.get(["url", "emailSettings", "identityUrls"]);
+    const settings = await browser.storage.local.get(
+        ["url", "interval", "emailSettings", "identityUrls", "accountStatus", "lastUpdate", "lastRefreshError"]);
+    const accountStatus = settings.accountStatus || {};
+    const alarm = await browser.alarms.get("refreshSignature");
 
     return {
         showReviewHint: await shouldShowReviewHint(organizations),
         organizations: Object.values(organizations),
-        identities: identities.map(identity => ({
-            name: identity.name,
-            email: identity.email,
-            ...resolveSettings(identity, organizations, settings)
-        }))
+        lastUpdate: settings.lastUpdate,
+        lastError: settings.lastRefreshError || null,
+        identities: identities.map(identity => {
+            const target = resolveSettings(identity, organizations, settings);
+            const status = accountStatus[identity.email];
+            return {
+                name: identity.name,
+                email: identity.email,
+                status,
+                nextUpdate: nextUpdateOf(status, target, alarm),
+                ...target
+            };
+        })
     };
 }
 
@@ -301,9 +363,13 @@ async function handleMessage(request) {
         case "setOrgApproval":
             await setOrgApproval(request.domain, request.approved, request.signatureHost);
             return refreshSignatures();
-        case "settingsChanged":
-            await updateAlarm(await getOrganizations(await getIdentities()));
+        case "settingsChanged": {
+            const identities = await getIdentities();
+            await updateAlarm(identities, await getOrganizations(identities));
+            // Accounts whose URL changed are loaded right away, the others wait for their interval
+            refreshSignatures().catch(err => console.error("Error after saving the settings:", err));
             return { success: true };
+        }
         default:
             return { success: false, error: "Unknown action" };
     }

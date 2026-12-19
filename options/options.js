@@ -177,7 +177,8 @@ function renderOrganizations(organizations) {
                 ? `Signatures will be loaded from ${ org.signatureHost }. Name, email address and organization of`
                 + " your accounts on this domain can be sent there. Existing signatures will be overwritten,"
                 + " and the organization can change the sender names."
-                : `Signatures from ${ org.signatureHost }. ${ texts.hint || "" }`;
+                : `Signatures from ${ org.signatureHost }, updated every ${ formatInterval(org.config?.interval) }.`
+                + (texts.hint ? ` ${ texts.hint }` : "");
         }
         if (org.error) addElement(info, "p", "hint error-text").textContent = `dynsign.json: ${ org.error }`;
 
@@ -185,6 +186,11 @@ function renderOrganizations(organizations) {
         if (texts.button) addOrgButton(actions, org, texts.button, texts.approve);
         if (org.state === "pending") addOrgButton(actions, org, "Ignore", false);
     }
+}
+
+// Same default as DEFAULT_INTERVAL in background.js
+function formatInterval(minutes = 15) {
+    return minutes % 60 === 0 ? `${ minutes / 60 } h` : `${ minutes } min`;
 }
 
 function addElement(parent, tag, className = "") {

@@ -216,35 +216,6 @@ code {
   gap: 8px;
 }
 
-.icon {
-  display: inline-block;
-  flex: none;
-  width: 16px;
-  height: 16px;
-  background: currentColor;
-  mask: center / contain no-repeat;
-}
-
-.icon-pencil {
-  mask-image: url("../icons/ui/pencil.svg");
-}
-
-.icon-lock {
+.account .icon-lock {
   margin: 0 10px;
-  color: var(--muted);
-  mask-image: url("../icons/ui/lock.svg");
-}
-
-.icon-button {
-  display: grid;
-  place-items: center;
-  width: 34px;
-  height: 34px;
-  padding: 0;
-  color: var(--muted);
-  border-color: transparent;
-}
-
-.icon-button:hover {
-  color: var(--text);
 }

@@ -15,6 +15,8 @@
   --success-text: #14532d;
   --error-bg: #fce4e4;
   --error-text: #7f1d1d;
+  --ok: #1a7f3c;
+  --danger: #c62828;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -33,6 +35,8 @@
     --success-text: #b9efc9;
     --error-bg: #4c1d1f;
     --error-text: #ffcfcf;
+    --ok: #5fd68a;
+    --danger: #ff8a80;
   }
 }
 
@@ -110,4 +114,36 @@ button.primary:hover {
 /* Author styles such as display: flex would otherwise win over the attribute */
 [hidden] {
   display: none !important;
+}
+
+/* Line icons: the SVG is only a mask, so they take the text color in light and dark mode */
+.icon {
+  display: inline-block;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  background: currentColor;
+  mask: center / contain no-repeat;
+}
+
+.icon-pencil { mask-image: url("../icons/ui/pencil.svg"); }
+.icon-lock { color: var(--muted); mask-image: url("../icons/ui/lock.svg"); }
+.icon-settings { mask-image: url("../icons/ui/settings.svg"); }
+.icon-check { color: var(--ok); mask-image: url("../icons/ui/check.svg"); }
+.icon-alert { color: var(--danger); mask-image: url("../icons/ui/alert.svg"); }
+.icon-off { color: var(--muted); mask-image: url("../icons/ui/off.svg"); }
+.icon-clock { color: var(--muted); mask-image: url("../icons/ui/clock.svg"); }
+
+.icon-button {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  color: var(--muted);
+  border-color: transparent;
+}
+
+.icon-button:hover {
+  color: var(--text);
 }

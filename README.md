@@ -105,7 +105,7 @@ where `example.com` is the part after the `@`. See [dynsign.json](docs/examples/
 |---|---|---|
 | `version` | yes | Always `1` |
 | `signatureUrl` | yes | Signature URL, `https://` only. Supports the same placeholders as the settings page |
-| `interval` | no | Update interval in minutes, 5 to 1440 (default: 15) |
+| `interval` | no | Update interval in minutes for the accounts of this domain, 5 to 1440 (default: 15). The user's own interval still applies to their other accounts |
 | `exclude` | no | Email addresses DynSign must not touch |
 | `composeHtml` | no | `true`: compose in HTML, `false`: compose in plain text |
 | `locked` | no | `true`: users cannot deselect single accounts in DynSign |

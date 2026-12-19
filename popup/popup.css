@@ -16,6 +16,21 @@ body {
   height: 40px;
 }
 
+.header-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.popup-header .icon-button {
+  align-self: flex-start;
+  margin: -6px -8px 0 0;
+}
+
+.popup-header .icon {
+  width: 18px;
+  height: 18px;
+}
+
 .popup-header h1 {
   font-size: 16px;
   line-height: 1.3;
@@ -34,8 +49,56 @@ body {
   margin-top: 12px;
 }
 
-#lastUpdate {
-  display: block;
+.alert {
+  display: flex;
+  gap: 10px;
+  margin-bottom: 12px;
+  padding: 10px 12px;
+  font-size: 13px;
+  color: var(--error-text);
+  background: var(--error-bg);
+  border-radius: 6px;
+  overflow-wrap: anywhere;
+}
+
+.alert .icon {
+  margin-top: 2px;
+  color: currentColor;
+}
+
+.accounts {
+  max-height: 168px;
+  margin: 0 0 12px;
+  padding: 4px 0;
+  overflow-y: auto;
+  list-style: none;
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+}
+
+.account {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 2px;
+  font-size: 13px;
+}
+
+.account-email {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.account-off .account-email {
+  color: var(--muted);
+}
+
+.account .icon {
+  width: 15px;
+  height: 15px;
 }
 
 .pending {

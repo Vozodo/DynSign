@@ -175,7 +175,9 @@ async function lookupConfig(domain, previous) {
     return { checkedAt: answered ? Date.now() : 0, error };
 }
 
-async function updateOrgConfigs(identities, force) {
+// Without force, a domain that already has a configuration is only checked again
+// when one of its accounts is due (dueDomains)
+async function updateOrgConfigs(identities, force, dueDomains) {
     const { orgConfigs = {} } = await browser.storage.local.get("orgConfigs");
     const domains = new Set(identities.map(identity => getMailDomain(identity.email)).filter(Boolean));
 
@@ -183,7 +185,8 @@ async function updateOrgConfigs(identities, force) {
         const previous = orgConfigs[domain];
         const isFresh = previous && !previous.config && !previous.error
             && Date.now() - previous.checkedAt < ORG_RECHECK_MS;
-        if (force || !isFresh) orgConfigs[domain] = await lookupConfig(domain, previous);
+        const isWaiting = previous?.config && dueDomains && !dueDomains.has(domain);
+        if (force || (!isFresh && !isWaiting)) orgConfigs[domain] = await lookupConfig(domain, previous);
     }));
 
     await browser.storage.local.set({ orgConfigs });
