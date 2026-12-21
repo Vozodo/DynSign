@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "signatureUrl": "https://sign.example.com/?e={{email}}&n={{name}}&o={{organization}}",
+  "interval": 60,
+  "exclude": ["noreply@example.com"],
+  "composeHtml": true,
+  "locked": true
+}

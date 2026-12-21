@@ -19,10 +19,12 @@ mkdir -p "$temp_dir"
 rsync -av --progress \
   --exclude='.git/' \
   --exclude='docs/' \
+  --exclude='/dev/' \
   --exclude-from='.gitignore' \
   --exclude='build-release.sh' \
   --exclude='.gitignore' \
   --exclude='.gitkeep' \
+  --exclude='*.md' \
   . "$temp_dir" --exclude="$temp_dir"
 
 cd "$temp_dir" || exit 1

@@ -1,0 +1,24 @@
+{
+  "policies": {
+    "ExtensionSettings": {
+      "dynsign@vozodo.it": {
+        "installation_mode": "force_installed",
+        "install_url": "https://addons.thunderbird.net/thunderbird/downloads/latest/dynsign/latest.xpi"
+      }
+    },
+    "3rdparty": {
+      "Extensions": {
+        "dynsign@vozodo.it": {
+          "approvedDomains": ["example.com"]
+        }
+      }
+    },
+    "Preferences": {
+      "mail.identity.default.reply_on_top": { "Value": 1, "Status": "default" },
+      "mail.identity.default.sig_bottom": { "Value": false, "Status": "default" },
+      "mail.identity.default.sig_on_reply": { "Value": true, "Status": "default" },
+      "mail.identity.default.sig_on_fwd": { "Value": true, "Status": "default" },
+      "mail.default_send_format": { "Value": 3, "Status": "default" }
+    }
+  }
+}
